@@ -9,6 +9,10 @@ import { SimcoUser } from '../adapters/simco/entities/simco-user.entity';
 import { SimcoRoleUser } from '../adapters/simco/entities/simco-role-user.entity';
 import { SigeproUser } from '../adapters/sigepro/entities/sigepro-user.entity';
 import { SigeproRoleUser } from '../adapters/sigepro/entities/sigepro-role-user.entity';
+import { CuadroUser } from '../adapters/cuadro/entities/cuadro-user.entity';
+import { CuadroRoleUser } from '../adapters/cuadro/entities/cuadro-role-user.entity';
+import { SigeboUser } from '../adapters/sigebo/entities/sigebo-user.entity';
+import { SigeboRoleUser } from '../adapters/sigebo/entities/sigebo-role-user.entity';
 
 @Injectable()
 export class ConnectionManagerService implements OnModuleDestroy {
@@ -57,6 +61,10 @@ export class ConnectionManagerService implements OnModuleDestroy {
         return [SimcoUser, SimcoRoleUser];
       case 'sigepro':
         return [SigeproUser, SigeproRoleUser];
+      case 'cuadro':
+        return [CuadroUser, CuadroRoleUser];
+      case 'sigebo':
+        return [SigeboUser, SigeboRoleUser];
       default:
         return [];
     }

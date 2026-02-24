@@ -7,6 +7,8 @@ import { AdapterRegistryService } from './adapters/adapter-registry.service';
 import { SipagoAdapter } from './adapters/sipago/sipago.adapter';
 import { SimcoAdapter } from './adapters/simco/simco.adapter';
 import { SigeproAdapter } from './adapters/sigepro/sigepro.adapter';
+import { CuadroAdapter } from './adapters/cuadro/cuadro.adapter';
+import { SigeboAdapter } from './adapters/sigebo/sigebo.adapter';
 import { SystemsModule } from '../systems/systems.module';
 import { UserSystemLog } from '../audit/entities/user-system-log.entity';
 
@@ -23,6 +25,8 @@ import { UserSystemLog } from '../audit/entities/user-system-log.entity';
     SipagoAdapter,
     SimcoAdapter,
     SigeproAdapter,
+    CuadroAdapter,
+    SigeboAdapter,
   ],
   exports: [ExternalSystemsService],
 })

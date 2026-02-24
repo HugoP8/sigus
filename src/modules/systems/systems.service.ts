@@ -78,6 +78,36 @@ export class SystemsService implements OnModuleInit {
       icono: 'pi pi-briefcase',
       color: '#FF9800',
     });
+
+    await this.seedSystem({
+      nombre: 'CUADRO',
+      descripcion: 'Cuadro de Mando Integral - CMI',
+      tipoMotor: TipoMotor.MYSQL,
+      host: '192.168.10.52',
+      puerto: 3306,
+      baseDatos: 'cuadro',
+      usuario: EXTERNAL_DB_USER,
+      passwordEncrypted: encrypt(EXTERNAL_DB_PASSWORD, this.aesKey),
+      estado: true,
+      adaptadorAsociado: 'cuadro',
+      icono: 'pi pi-chart-bar',
+      color: '#9C27B0',
+    });
+
+    await this.seedSystem({
+      nombre: 'SIGEBO',
+      descripcion: 'Sistema de Gestion de Bienes - Control de bienes institucionales',
+      tipoMotor: TipoMotor.MYSQL,
+      host: '192.168.10.53',
+      puerto: 3306,
+      baseDatos: 'sigebo',
+      usuario: EXTERNAL_DB_USER,
+      passwordEncrypted: encrypt(EXTERNAL_DB_PASSWORD, this.aesKey),
+      estado: true,
+      adaptadorAsociado: 'sigebo',
+      icono: 'pi pi-box',
+      color: '#E91E63',
+    });
   }
 
   private async seedSystem(data: Partial<System> & { host: string; puerto: number; baseDatos: string; usuario: string; passwordEncrypted: string }) {

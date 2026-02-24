@@ -3,6 +3,8 @@ import { ISystemAdapter } from '../../../common/interfaces/system-adapter.interf
 import { SipagoAdapter } from './sipago/sipago.adapter';
 import { SimcoAdapter } from './simco/simco.adapter';
 import { SigeproAdapter } from './sigepro/sigepro.adapter';
+import { CuadroAdapter } from './cuadro/cuadro.adapter';
+import { SigeboAdapter } from './sigebo/sigebo.adapter';
 
 @Injectable()
 export class AdapterRegistryService {
@@ -12,10 +14,14 @@ export class AdapterRegistryService {
     private readonly sipagoAdapter: SipagoAdapter,
     private readonly simcoAdapter: SimcoAdapter,
     private readonly sigeproAdapter: SigeproAdapter,
+    private readonly cuadroAdapter: CuadroAdapter,
+    private readonly sigeboAdapter: SigeboAdapter,
   ) {
     this.register(sipagoAdapter);
     this.register(simcoAdapter);
     this.register(sigeproAdapter);
+    this.register(cuadroAdapter);
+    this.register(sigeboAdapter);
   }
 
   private register(adapter: ISystemAdapter) {
