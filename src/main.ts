@@ -1,15 +1,13 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
-import { NestExpressApplication } from '@nestjs/platform-express'; 
-import { join } from 'path'; 
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create(AppModule);
   const logger = new Logger('Bootstrap');
 
   // CORS — va primero para interceptar preflight OPTIONS antes del router
@@ -39,23 +37,6 @@ async function bootstrap() {
   // Global filters and interceptors
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalInterceptors(new LoggingInterceptor(), new TransformInterceptor());
-
-  app.useStaticAssets(join(__dirname, '..', 'public'));
-
-  // SPA Fallback — intercepta ANTES de que NestJS devuelva 404 para rutas de Angular.
-  // Cuando el browser navega directamente a una ruta (F5 / refresh), manda
-  // Accept: text/html. Las llamadas de API desde HttpClient mandan Accept: application/json.
-  // Así distinguimos navegacion de browser de llamadas a la API sin necesitar prefijo /api.
-  // Nota: /api/docs (Swagger) queda excluido porque su Accept también incluye text/html,
-  //       pero la ruta empieza con /api por lo que no se intercepta.
-  app.use((req: any, res: any, next: any) => {
-    const acceptsHtml = (req.headers['accept'] as string)?.includes('text/html');
-    const isApiPath = req.path.startsWith('/api');
-    if (req.method === 'GET' && acceptsHtml && !isApiPath) {
-      return res.sendFile(join(__dirname, '..', 'public', 'index.html'));
-    }
-    next();
-  });
 
   // Swagger
   const config = new DocumentBuilder()

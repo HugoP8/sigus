@@ -15,7 +15,6 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/public ./public
 
 RUN addgroup -S sigus && adduser -S sigus -G sigus
 USER sigus
