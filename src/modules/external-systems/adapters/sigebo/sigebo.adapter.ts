@@ -6,6 +6,7 @@ import {
   SystemFormOptions,
   ExternalUserResult,
   CreateExternalUserDto,
+  ExternalUserSearchResult,
 } from '../../../../common/interfaces/system-adapter.interface';
 import { SigeboUser } from './entities/sigebo-user.entity';
 import { SigeboRoleUser } from './entities/sigebo-role-user.entity';
@@ -18,16 +19,14 @@ export class SigeboAdapter implements ISystemAdapter {
   readonly systemName = SIGEBO_SYSTEM_NAME;
 
   async checkDuplicate(ci: string, username: string, dataSource: DataSource): Promise<DuplicateCheckResult> {
-    const userRepo = dataSource.getRepository(SigeboUser);
-
     const ciNumber = parseInt(ci, 10);
-    if (!isNaN(ciNumber)) {
-      const byCI = await userRepo.findOne({ where: { cedulaIdentidad: ciNumber } });
-      if (byCI) return { exists: true, field: 'cedula_identidad' };
+    if (!isNaN(ciNumber) && ciNumber > 0) {
+      const rows = await dataSource.query(`SELECT id FROM users WHERE cedula_identidad = ? LIMIT 1`, [ciNumber]);
+      if (rows.length > 0) return { exists: true, field: 'cedula_identidad' };
     }
 
-    const byUsername = await userRepo.findOne({ where: { username } });
-    if (byUsername) return { exists: true, field: 'username' };
+    const byUsername = await dataSource.query(`SELECT id FROM users WHERE username = ? LIMIT 1`, [username]);
+    if (byUsername.length > 0) return { exists: true, field: 'username' };
 
     return { exists: false };
   }
@@ -40,7 +39,13 @@ export class SigeboAdapter implements ISystemAdapter {
     // SIGEBO no tiene tabla oficinas
     const oficinas: any[] = [];
 
-    const niveles = await safeQuery('SELECT id, descripcion AS nombre FROM niveles ORDER BY id ASC');
+    // Mostrar "codigo - descripcion" en el combo (ej: "1 - Director de Area") y enviar el id
+    // SIGEBO: intenta con 'nivel' + 'descripcion'; si la tabla no tiene 'nivel', safeQuery retorna [] y se usa fallback
+    let niveles = await safeQuery("SELECT id, CONCAT(nivel, ' - ', COALESCE(descripcion, '')) AS nombre FROM niveles ORDER BY id ASC");
+    if (!niveles.length) {
+      // Fallback: la tabla solo tiene 'descripcion' (sin columna 'nivel')
+      niveles = await safeQuery('SELECT id, descripcion AS nombre FROM niveles ORDER BY id ASC');
+    }
 
     // departamento (singular) con id_dep char(2) y depto varchar(10)
     const rawDepts = await safeQuery('SELECT id_dep AS id, depto AS nombre FROM departamento ORDER BY id_dep ASC');
@@ -59,8 +64,8 @@ export class SigeboAdapter implements ISystemAdapter {
     try {
       const hashedPassword = SIGEBO_DEFAULT_PASSWORD_HASH;
 
-      // username = email antes del @
-      const username = data.email ? data.email.split('@')[0] : data.username;
+      // username proviene directamente del DTO (ya calculado en frontend)
+      const username = data.username;
 
       // mosca = iniciales del fullname
       const mosca = getInitials(data.fullName);
@@ -120,11 +125,11 @@ export class SigeboAdapter implements ISystemAdapter {
       const savedUser = await queryRunner.manager.save(SigeboUser, sigeboUser);
 
       // Insertar en roles_users
-      const roleUser = queryRunner.manager.create(SigeboRoleUser, {
+      // Se usa insert() directo para evitar problemas de TypeORM con entidades de solo PK compuesta
+      await queryRunner.manager.insert(SigeboRoleUser, {
         userId: savedUser.id,
         roleId: data.roleId,
       });
-      await queryRunner.manager.save(SigeboRoleUser, roleUser);
 
       await queryRunner.commitTransaction();
 
@@ -143,5 +148,46 @@ export class SigeboAdapter implements ISystemAdapter {
     } finally {
       await queryRunner.release();
     }
+  }
+
+  async searchUser(query: string, dataSource: DataSource): Promise<ExternalUserSearchResult[]> {
+    const q = query.trim();
+    const ciNum = parseInt(q, 10);
+    const rows = await dataSource.query(
+      `SELECT id, username, nombre, cargo, email, habilitado, cedula_identidad AS cedulaIdentidad,
+              nivel, id_departamento AS idDepartamento
+       FROM users
+       WHERE username LIKE ? OR (cedula_identidad = ? AND ? > 0)
+       LIMIT 10`,
+      [`%${q}%`, isNaN(ciNum) ? 0 : ciNum, isNaN(ciNum) ? 0 : ciNum],
+    );
+    return rows.map((r: any) => ({
+      id: r.id, username: r.username, nombre: r.nombre,
+      cargo: r.cargo, email: r.email, habilitado: r.habilitado,
+      cedulaIdentidad: r.cedulaIdentidad,
+      nivel: r.nivel, idDepartamento: r.idDepartamento,
+    }));
+  }
+
+  async resetPassword(userId: number, dataSource: DataSource): Promise<void> {
+    try {
+      await dataSource.query(`UPDATE users SET password = ?, psw = 1 WHERE id = ?`, [SIGEBO_DEFAULT_PASSWORD_HASH, userId]);
+    } catch {
+      await dataSource.query(`UPDATE users SET password = ? WHERE id = ?`, [SIGEBO_DEFAULT_PASSWORD_HASH, userId]);
+    }
+    this.logger.log(`SIGEBO password reset for userId ${userId}`);
+  }
+
+  async updateUser(userId: number, fields: { cargo?: string; habilitado?: number; nivel?: number; idDepartamento?: number | string }, dataSource: DataSource): Promise<void> {
+    const sets: string[] = [];
+    const params: any[] = [];
+    if (fields.cargo !== undefined) { sets.push('cargo = ?'); params.push(fields.cargo || null); }
+    if (fields.habilitado !== undefined) { sets.push('habilitado = ?'); params.push(fields.habilitado); }
+    if (fields.nivel !== undefined) { sets.push('nivel = ?'); params.push(fields.nivel); }
+    if (fields.idDepartamento !== undefined) { sets.push('id_departamento = ?'); params.push(String(fields.idDepartamento).padStart(2, '0')); }
+    if (!sets.length) return;
+    params.push(userId);
+    await dataSource.query(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, params);
+    this.logger.log(`SIGEBO user updated: userId=${userId} fields=${JSON.stringify(fields)}`);
   }
 }

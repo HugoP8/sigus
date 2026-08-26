@@ -6,6 +6,7 @@ import {
   SystemFormOptions,
   ExternalUserResult,
   CreateExternalUserDto,
+  ExternalUserSearchResult,
 } from '../../../../common/interfaces/system-adapter.interface';
 import { CuadroUser } from './entities/cuadro-user.entity';
 import { CuadroRoleUser } from './entities/cuadro-role-user.entity';
@@ -18,21 +19,19 @@ export class CuadroAdapter implements ISystemAdapter {
   readonly systemName = CUADRO_SYSTEM_NAME;
 
   async checkDuplicate(ci: string, username: string, dataSource: DataSource, email?: string): Promise<DuplicateCheckResult> {
-    const userRepo = dataSource.getRepository(CuadroUser);
-
     const ciNumber = parseInt(ci, 10);
-    if (!isNaN(ciNumber)) {
-      const byCI = await userRepo.findOne({ where: { cedulaIdentidad: ciNumber } });
-      if (byCI) return { exists: true, field: 'cedula_identidad' };
+    if (!isNaN(ciNumber) && ciNumber > 0) {
+      const rows = await dataSource.query(`SELECT id FROM users WHERE cedula_identidad = ? LIMIT 1`, [ciNumber]);
+      if (rows.length > 0) return { exists: true, field: 'cedula_identidad' };
     }
 
-    const byUsername = await userRepo.findOne({ where: { username } });
-    if (byUsername) return { exists: true, field: 'username' };
+    const byUsername = await dataSource.query(`SELECT id FROM users WHERE username = ? LIMIT 1`, [username]);
+    if (byUsername.length > 0) return { exists: true, field: 'username' };
 
     // email tiene UNIQUE KEY en CUADRO - verificar duplicado
     if (email) {
-      const byEmail = await userRepo.findOne({ where: { email } });
-      if (byEmail) return { exists: true, field: 'email' };
+      const byEmail = await dataSource.query(`SELECT id FROM users WHERE email = ? LIMIT 1`, [email]);
+      if (byEmail.length > 0) return { exists: true, field: 'email' };
     }
 
     return { exists: false };
@@ -43,8 +42,21 @@ export class CuadroAdapter implements ISystemAdapter {
       try { return await dataSource.query(sql); } catch (e) { this.logger.warn(`Query failed: ${e.message}`); return []; }
     };
 
+    // Oficinas: interpolacion directa de constante numerica para compatibilidad MySQL
     const oficinas = await safeQuery(`SELECT id, oficina AS nombre FROM oficinas WHERE id_entidad = ${CUADRO_DEFAULT_ENTIDAD_OFICINAS} ORDER BY oficina ASC`);
-    const niveles = await safeQuery('SELECT id, nivel AS nombre FROM niveles ORDER BY nivel ASC');
+
+    // Niveles con fallback por si la tabla tiene estructura diferente
+    let niveles = await safeQuery("SELECT id, CONCAT(nivel, ' - ', COALESCE(descripcion, '')) AS nombre FROM niveles ORDER BY nivel ASC");
+    if (!niveles.length) {
+      niveles = await safeQuery('SELECT id, CAST(nivel AS CHAR) AS nombre FROM niveles ORDER BY id ASC');
+    }
+    if (!niveles.length) {
+      const rawNiveles = await safeQuery('SELECT * FROM niveles ORDER BY id ASC');
+      niveles = rawNiveles.map((row: any) => {
+        const keys = Object.keys(row);
+        return { id: row[keys[0]], nombre: String(row[keys[1]] || row[keys[0]]) };
+      });
+    }
 
     // departamentos: intentar con columna 'departamento', fallback a SELECT *
     let departamentos = await safeQuery('SELECT id, departamento AS nombre FROM departamentos ORDER BY departamento ASC');
@@ -69,8 +81,8 @@ export class CuadroAdapter implements ISystemAdapter {
     try {
       const hashedPassword = CUADRO_DEFAULT_PASSWORD_HASH;
 
-      // username = email antes del @
-      const username = data.email ? data.email.split('@')[0] : data.username;
+      // username proviene directamente del DTO (ya calculado en frontend)
+      const username = data.username;
 
       // mosca = iniciales del fullname
       const mosca = getInitials(data.fullName);
@@ -130,11 +142,11 @@ export class CuadroAdapter implements ISystemAdapter {
       const savedUser = await queryRunner.manager.save(CuadroUser, cuadroUser);
 
       // Insertar en roles_users
-      const roleUser = queryRunner.manager.create(CuadroRoleUser, {
+      // Se usa insert() directo para evitar problemas de TypeORM con entidades de solo PK compuesta
+      await queryRunner.manager.insert(CuadroRoleUser, {
         userId: savedUser.id,
         roleId: data.roleId,
       });
-      await queryRunner.manager.save(CuadroRoleUser, roleUser);
 
       await queryRunner.commitTransaction();
 
@@ -153,5 +165,46 @@ export class CuadroAdapter implements ISystemAdapter {
     } finally {
       await queryRunner.release();
     }
+  }
+
+  async searchUser(query: string, dataSource: DataSource): Promise<ExternalUserSearchResult[]> {
+    const q = query.trim();
+    const ciNum = parseInt(q, 10);
+    const rows = await dataSource.query(
+      `SELECT id, username, nombre, cargo, email, habilitado, cedula_identidad AS cedulaIdentidad,
+              nivel, departamento AS idDepartamento
+       FROM users
+       WHERE username LIKE ? OR (cedula_identidad = ? AND ? > 0)
+       LIMIT 10`,
+      [`%${q}%`, isNaN(ciNum) ? 0 : ciNum, isNaN(ciNum) ? 0 : ciNum],
+    );
+    return rows.map((r: any) => ({
+      id: r.id, username: r.username, nombre: r.nombre,
+      cargo: r.cargo, email: r.email, habilitado: r.habilitado,
+      cedulaIdentidad: r.cedulaIdentidad,
+      nivel: r.nivel, idDepartamento: r.idDepartamento,
+    }));
+  }
+
+  async resetPassword(userId: number, dataSource: DataSource): Promise<void> {
+    // CUADRO no tiene columna psw — solo se resetea la contraseña
+    await dataSource.query(
+      `UPDATE users SET password = ? WHERE id = ?`,
+      [CUADRO_DEFAULT_PASSWORD_HASH, userId],
+    );
+    this.logger.log(`CUADRO password reset for userId ${userId}`);
+  }
+
+  async updateUser(userId: number, fields: { cargo?: string; habilitado?: number; nivel?: number; idDepartamento?: number | string }, dataSource: DataSource): Promise<void> {
+    const sets: string[] = [];
+    const params: any[] = [];
+    if (fields.cargo !== undefined) { sets.push('cargo = ?'); params.push(fields.cargo || null); }
+    if (fields.habilitado !== undefined) { sets.push('habilitado = ?'); params.push(fields.habilitado); }
+    if (fields.nivel !== undefined) { sets.push('nivel = ?'); params.push(fields.nivel); }
+    if (fields.idDepartamento !== undefined) { sets.push('departamento = ?'); params.push(Number(fields.idDepartamento) || 0); }
+    if (!sets.length) return;
+    params.push(userId);
+    await dataSource.query(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, params);
+    this.logger.log(`CUADRO user updated: userId=${userId} fields=${JSON.stringify(fields)}`);
   }
 }

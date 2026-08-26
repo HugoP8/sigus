@@ -10,6 +10,7 @@ import { SitahuModule } from './modules/sitahu/sitahu.module';
 import { ExternalSystemsModule } from './modules/external-systems/external-systems.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { DeactivationsModule } from './modules/deactivations/deactivations.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { AuditModule } from './modules/audit/audit.module';
     ExternalSystemsModule,
     DashboardModule,
     AuditModule,
+    DeactivationsModule,
   ],
 })
 export class AppModule {}

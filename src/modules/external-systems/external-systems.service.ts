@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, HttpException, InternalServerErrorException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, HttpException, InternalServerErrorException, NotFoundException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SystemsService } from '../systems/systems.service';
@@ -103,7 +103,10 @@ export class ExternalSystemsService {
 
     // Check duplicates first
     try {
-      const duplicate = await adapter.checkDuplicate(data.ci, data.username, dataSource, data.email);
+      // En modo "nuevo perfil", solo verificar username (la CI puede ser duplicada intencionalmente)
+      const ciForCheck = data.newProfile ? '' : data.ci;
+      const emailForCheck = data.newProfile ? undefined : data.email;
+      const duplicate = await adapter.checkDuplicate(ciForCheck, data.username, dataSource, emailForCheck);
       if (duplicate.exists) {
         const fieldLabel = duplicate.field === 'cedula_identidad' ? 'CI' : duplicate.field === 'email' ? 'email' : 'username';
         await this.saveLog({
@@ -161,6 +164,139 @@ export class ExternalSystemsService {
         `Error al crear usuario en ${system.nombre}: ${errorMsg}`,
       );
     }
+  }
+
+  async searchUserInAllSystems(ci: string) {
+    if (!ci || !ci.trim()) {
+      throw new BadRequestException('La cedula de identidad es obligatoria');
+    }
+
+    const systems = await this.systemsService.findActive();
+
+    const settled = await Promise.allSettled(
+      systems.map(async (system) => {
+        const adapter = this.adapterRegistry.resolve(system.adaptadorAsociado);
+        const dataSource = await this.connectionManager.getConnection(system.id);
+        const results = await adapter.searchUser(ci.trim(), dataSource);
+        return results.filter((r) => String(r.cedulaIdentidad) === String(ci).trim());
+      }),
+    );
+
+    return systems.map((system, i) => {
+      const outcome = settled[i];
+      if (outcome.status === 'fulfilled') {
+        return {
+          systemId: system.id,
+          sistema: system.nombre,
+          encontrado: outcome.value.length > 0,
+          usuarios: outcome.value,
+          error: null,
+        };
+      }
+      this.logger.error(`Error buscando CI ${ci} en ${system.nombre}: ${outcome.reason?.message}`);
+      return {
+        systemId: system.id,
+        sistema: system.nombre,
+        encontrado: false,
+        usuarios: [],
+        error: outcome.reason?.message || 'No se pudo consultar el sistema',
+      };
+    });
+  }
+
+  async searchUser(systemId: string, query: string) {
+    if (!query || query.trim().length < 2) {
+      throw new BadRequestException('El termino de busqueda debe tener al menos 2 caracteres');
+    }
+    const system = await this.systemsService.findOne(systemId);
+    const adapter = this.adapterRegistry.resolve(system.adaptadorAsociado);
+    let dataSource;
+    try {
+      dataSource = await this.connectionManager.getConnection(systemId);
+    } catch (error) {
+      throw new InternalServerErrorException(`No se pudo conectar a ${system.nombre}`);
+    }
+    return adapter.searchUser(query, dataSource);
+  }
+
+  async resetExternalPassword(systemId: string, userId: number, operatorId: string) {
+    const system = await this.systemsService.findOne(systemId);
+    const adapter = this.adapterRegistry.resolve(system.adaptadorAsociado);
+    let dataSource;
+    try {
+      dataSource = await this.connectionManager.getConnection(systemId);
+    } catch (error) {
+      throw new InternalServerErrorException(`No se pudo conectar a ${system.nombre}`);
+    }
+
+    // Buscar usuario por ID directamente para el log
+    const rows = await dataSource.query(
+      `SELECT id, username, nombre, cedula_identidad AS cedulaIdentidad FROM users WHERE id = ?`,
+      [userId],
+    );
+    if (!rows || rows.length === 0) {
+      throw new NotFoundException(`Usuario con ID ${userId} no encontrado en ${system.nombre}`);
+    }
+    const targetUser = rows[0];
+
+    await adapter.resetPassword(userId, dataSource);
+
+    await this.saveLog({
+      systemId,
+      cedulaIdentidad: String(targetUser.cedulaIdentidad || 'N/A'),
+      usernameCreated: targetUser.username,
+      fullName: targetUser.nombre,
+      createdById: operatorId,
+      externalUserId: userId,
+      status: UserSystemLogStatus.PASSWORD_RESET,
+      metadata: { action: 'password_reset', system: system.nombre },
+    });
+
+    this.logger.log(`Password reset in ${system.nombre} for user ${targetUser.username} (ID: ${userId}) by operator ${operatorId}`);
+    return { message: `Contrasena reseteada exitosamente para ${targetUser.username} en ${system.nombre}` };
+  }
+
+  async updateExternalUser(systemId: string, userId: number, fields: { cargo?: string; habilitado?: number; nivel?: number; idDepartamento?: number | string }, operatorId: string) {
+    if (fields.cargo === undefined && fields.habilitado === undefined && fields.nivel === undefined && fields.idDepartamento === undefined) {
+      throw new BadRequestException('Se debe especificar al menos un campo a actualizar');
+    }
+    if (fields.habilitado !== undefined && fields.habilitado !== 0 && fields.habilitado !== 1) {
+      throw new BadRequestException('El campo habilitado debe ser 0 o 1');
+    }
+
+    const system = await this.systemsService.findOne(systemId);
+    const adapter = this.adapterRegistry.resolve(system.adaptadorAsociado);
+    let dataSource;
+    try {
+      dataSource = await this.connectionManager.getConnection(systemId);
+    } catch (error) {
+      throw new InternalServerErrorException(`No se pudo conectar a ${system.nombre}`);
+    }
+
+    const rows = await dataSource.query(
+      `SELECT id, username, nombre, cedula_identidad AS cedulaIdentidad FROM users WHERE id = ?`,
+      [userId],
+    );
+    if (!rows || rows.length === 0) {
+      throw new NotFoundException(`Usuario con ID ${userId} no encontrado en ${system.nombre}`);
+    }
+    const targetUser = rows[0];
+
+    await adapter.updateUser(userId, fields, dataSource);
+
+    await this.saveLog({
+      systemId,
+      cedulaIdentidad: String(targetUser.cedulaIdentidad || 'N/A'),
+      usernameCreated: targetUser.username,
+      fullName: targetUser.nombre,
+      createdById: operatorId,
+      externalUserId: userId,
+      status: UserSystemLogStatus.SUCCESS,
+      metadata: { action: 'update_user', updatedFields: Object.keys(fields), system: system.nombre },
+    });
+
+    this.logger.log(`User updated in ${system.nombre}: ${targetUser.username} (ID: ${userId}) fields=${JSON.stringify(fields)}`);
+    return { message: `Usuario ${targetUser.username} actualizado exitosamente en ${system.nombre}` };
   }
 
   private formatDbError(error: any): string {

@@ -13,6 +13,7 @@ export enum UserSystemLogStatus {
   SUCCESS = 'success',
   FAILED = 'failed',
   ROLLBACK = 'rollback',
+  PASSWORD_RESET = 'password_reset',
 }
 
 @Entity('user_system_logs')

@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsNumber } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CreateExternalUserBodyDto {
@@ -27,5 +27,43 @@ export class CreateExternalUserBodyDto {
   @IsOptional()
   email?: string;
 
-  [key: string]: any;
+  @ApiProperty({ required: false })
+  @IsString()
+  @IsOptional()
+  cargo?: string;
+
+  @ApiProperty({ required: false })
+  @IsString()
+  @IsOptional()
+  genero?: string;
+
+  @ApiProperty({ required: false })
+  @IsString()
+  @IsOptional()
+  expedido?: string;
+
+  @ApiProperty({ required: false })
+  @IsNumber()
+  @IsOptional()
+  idOficina?: number;
+
+  @ApiProperty({ required: false })
+  @IsNumber()
+  @IsOptional()
+  idNivel?: number;
+
+  @ApiProperty({ required: false })
+  @IsNumber()
+  @IsOptional()
+  idDepartamento?: number;
+
+  @ApiProperty({ required: false })
+  @IsNumber()
+  @IsOptional()
+  roleId?: number;
+
+  @ApiProperty({ required: false })
+  @IsString()
+  @IsOptional()
+  direccion?: string;
 }

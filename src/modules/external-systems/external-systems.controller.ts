@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Param,
   Body,
   Query,
@@ -39,7 +40,7 @@ export class ExternalSystemsController {
   }
 
   @Post(':systemId/create-user')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'OPERADOR')
   @ApiOperation({ summary: 'Create a user in external system' })
   createUser(
     @Param('systemId') systemId: string,
@@ -47,5 +48,48 @@ export class ExternalSystemsController {
     @CurrentUser() user: any,
   ) {
     return this.externalSystemsService.createUser(systemId, data, user.id);
+  }
+
+  @Get('search-all')
+  @Roles('ADMIN', 'OPERADOR')
+  @ApiOperation({ summary: 'Search a person by CI across all active external systems' })
+  searchAll(@Query('ci') ci: string) {
+    return this.externalSystemsService.searchUserInAllSystems(ci);
+  }
+
+  @Get(':systemId/search-user')
+  @Roles('ADMIN', 'OPERADOR')
+  @ApiOperation({ summary: 'Search user in external system by username or CI' })
+  searchUser(
+    @Param('systemId') systemId: string,
+    @Query('q') query: string,
+  ) {
+    return this.externalSystemsService.searchUser(systemId, query);
+  }
+
+  @Post(':systemId/reset-password')
+  @Roles('ADMIN', 'OPERADOR')
+  @ApiOperation({ summary: 'Reset password of a user in external system' })
+  resetPassword(
+    @Param('systemId') systemId: string,
+    @Body('userId') userId: number,
+    @CurrentUser() user: any,
+  ) {
+    return this.externalSystemsService.resetExternalPassword(systemId, userId, user.id);
+  }
+
+  @Patch(':systemId/update-user')
+  @Roles('ADMIN', 'OPERADOR')
+  @ApiOperation({ summary: 'Update cargo, nivel, departamento and/or habilitado of a user in external system' })
+  updateUser(
+    @Param('systemId') systemId: string,
+    @Body('userId') userId: number,
+    @Body('cargo') cargo: string | undefined,
+    @Body('habilitado') habilitado: number | undefined,
+    @Body('nivel') nivel: number | undefined,
+    @Body('idDepartamento') idDepartamento: number | string | undefined,
+    @CurrentUser() user: any,
+  ) {
+    return this.externalSystemsService.updateExternalUser(systemId, userId, { cargo, habilitado, nivel, idDepartamento }, user.id);
   }
 }

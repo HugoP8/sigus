@@ -31,6 +31,6 @@ export class DashboardController {
   @Get('recent-activity')
   @ApiOperation({ summary: 'Get recent activity' })
   getRecentActivity(@Query('limit') limit?: number) {
-    return this.dashboardService.getRecentActivity(limit || 10);
+    return this.dashboardService.getRecentActivity(limit ? Number(limit) : undefined);
   }
 }

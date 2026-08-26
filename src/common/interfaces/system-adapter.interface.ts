@@ -30,6 +30,18 @@ export interface DuplicateCheckResult {
   field?: string;
 }
 
+export interface ExternalUserSearchResult {
+  id: number;
+  username: string;
+  nombre: string;
+  cargo?: string;
+  email?: string;
+  habilitado: number;
+  cedulaIdentidad?: number | string;
+  nivel?: number;
+  idDepartamento?: number | string;
+}
+
 export interface ISystemAdapter {
   readonly systemName: string;
 
@@ -38,4 +50,10 @@ export interface ISystemAdapter {
   getFormOptions(dataSource: DataSource): Promise<SystemFormOptions>;
 
   createUser(data: CreateExternalUserDto, dataSource: DataSource): Promise<ExternalUserResult>;
+
+  searchUser(query: string, dataSource: DataSource): Promise<ExternalUserSearchResult[]>;
+
+  resetPassword(userId: number, dataSource: DataSource): Promise<void>;
+
+  updateUser(userId: number, fields: { cargo?: string; habilitado?: number; nivel?: number; idDepartamento?: number | string }, dataSource: DataSource): Promise<void>;
 }

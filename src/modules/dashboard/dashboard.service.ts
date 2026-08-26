@@ -21,17 +21,12 @@ export class DashboardService {
       where: { status: UserSystemLogStatus.SUCCESS },
     });
 
-    const totalFailed = await this.logRepository.count({
-      where: { status: UserSystemLogStatus.FAILED },
-    });
-
     const totalSystems = await this.systemRepository.count();
     const activeSystems = await this.systemRepository.count({ where: { estado: true } });
     const totalUsers = await this.userRepository.count();
 
     return {
       totalCreated,
-      totalFailed,
       totalSystems,
       activeSystems,
       totalUsers,
@@ -65,11 +60,11 @@ export class DashboardService {
     return result;
   }
 
-  async getRecentActivity(limit = 10) {
+  async getRecentActivity(limit?: number) {
     return this.logRepository.find({
       relations: ['system', 'createdBy'],
       order: { createdAt: 'DESC' },
-      take: limit,
+      ...(limit ? { take: limit } : {}),
     });
   }
 }

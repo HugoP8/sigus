@@ -12,6 +12,7 @@ export const getDatabaseConfig = (configService: ConfigService): TypeOrmModuleOp
     __dirname + '/../modules/users/entities/*.entity{.ts,.js}',
     __dirname + '/../modules/systems/entities/*.entity{.ts,.js}',
     __dirname + '/../modules/audit/entities/*.entity{.ts,.js}',
+    __dirname + '/../modules/deactivations/entities/*.entity{.ts,.js}',
   ],
   synchronize: configService.get<string>('APP_ENV') === 'development',
   logging: configService.get<string>('APP_ENV') === 'development',

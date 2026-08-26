@@ -53,7 +53,7 @@ export class SipagoUser {
   @Column({ type: 'int', default: 0, nullable: true })
   prioridad: number;
 
-  @Column({ type: 'int', default: 10, nullable: true, name: 'id_entidad' })
+  @Column({ type: 'int', default: 13, nullable: true, name: 'id_entidad' })
   idEntidad: number;
 
   @Column({ type: 'int', default: 0, nullable: true, name: 'super' })
@@ -68,6 +68,19 @@ export class SipagoUser {
   @Column({ type: 'text', nullable: true })
   theme: string;
 
-  @Column({ type: 'tinyint', unsigned: true, default: 0 })
+  // Columna depto en la tabla users (valores 1-10 segun BD SIPAGO)
+  @Column({ type: 'int', nullable: true, name: 'depto' })
   depto: number;
+
+  // psw: 0 = password sin cambiar, 1 = ya cambio su password
+  @Column({ type: 'tinyint', default: 0, nullable: true })
+  psw: number;
+
+  // fecha_update: fecha de ultima actualizacion en formato AAAAMMDD (entero)
+  @Column({ type: 'int', nullable: true, name: 'fecha_update' })
+  fechaUpdate: number;
+
+  // nivel_especial: siempre 0 (sin uso activo)
+  @Column({ type: 'int', default: 0, nullable: true, name: 'nivel_especial' })
+  nivelEspecial: number;
 }

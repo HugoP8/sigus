@@ -12,9 +12,11 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
+import { ToggleActiveDto } from './dto/toggle-active.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -60,9 +62,13 @@ export class UsersController {
 
   @Patch(':id/toggle-active')
   @Roles('ADMIN')
-  @ApiOperation({ summary: 'Toggle user active status' })
-  toggleActive(@Param('id') id: string) {
-    return this.usersService.toggleActive(id);
+  @ApiOperation({ summary: 'Activar o desactivar un usuario SIGUS (requiere motivo, queda en el historial)' })
+  toggleActive(
+    @Param('id') id: string,
+    @Body() dto: ToggleActiveDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.usersService.toggleActive(id, dto.motivo, user.id);
   }
 
   @Delete(':id')
@@ -70,6 +76,13 @@ export class UsersController {
   @ApiOperation({ summary: 'Deactivate a SIGUS user' })
   remove(@Param('id') id: string) {
     return this.usersService.remove(id);
+  }
+
+  @Post(':id/reset-password')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Reset SIGUS user password to default' })
+  resetPassword(@Param('id') id: string) {
+    return this.usersService.resetPassword(id);
   }
 
   @Delete(':id/permanent')
