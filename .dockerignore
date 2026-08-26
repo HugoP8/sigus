@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+test
+.git
+.gitignore
+.vscode
+.prettierrc
+*.md
+npm-debug.log*
+.env
+.env.*
+!.env.example

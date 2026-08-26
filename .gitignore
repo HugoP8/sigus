@@ -1,1 +1,17 @@
 node_modules
+
+# Compiled output (se genera con npm run build / docker build)
+dist
+
+# Frontend build copiado aqui para servirlo como estatico (flujo manual, obsoleto con Docker)
+public
+
+# Variables de entorno con secretos reales - NUNCA commitear
+.env
+.env.*
+!.env.example
+
+# Coverage / logs
+coverage
+*.log
+npm-debug.log*
